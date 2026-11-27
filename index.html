@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Namaz & Roja Record Tracker</title>
+  <style>
+    :root { --bg: #f4f6f5; --card: #ffffff; --primary: #0f766e; --text: #1f2937; --muted: #6b7280; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); max-width: 720px; margin: 16px auto; padding: 0 12px 40px; }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+    h1 { margin: 0; color: var(--primary); font-size: 1.4rem; }
+    h2 { margin: 0 0 12px; color: var(--primary); font-size: 1.1rem; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .prayer-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid #eee; gap: 8px; }
+    .prayer-row:last-child { border-bottom: none; }
+    input[type="date"], input[type="number"], select { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; background: #fff; }
+    select { font-weight: 600; }
+    .st-unlogged { background: #f3f4f6; color: #374151; }
+    .st-missed { background: #fee2e2; color: #991b1b; }
+    .st-ontime { background: #dcfce7; color: #166534; }
+    .st-jamaah { background: #dbeafe; color: #1e40af; }
+    .st-qaza { background: #fef3c7; color: #92400e; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat-box { background: #f9fafb; padding: 10px; border-radius: 8px; text-align: center; border: 1px solid #e5e7eb; }
+    .stat-num { font-size: 1.3rem; font-weight: 700; color: var(--primary); display: block; }
+    .stat-num.danger { color: #b91c1c; }
+    .stat-label { font-size: 0.78rem; color: var(--muted); }
+    .item-box { display: flex; justify-content: space-between; align-items: center; background: #f9fafb; padding: 8px 12px; border-radius: 8px; border: 1px solid #e5e7eb; gap: 8px; }
+    button, .btn { background: var(--primary); color: #fff; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 6px; }
+    button.sec, .btn.sec { background: #e5e7eb; color: #1f2937; }
+    button.excel { background: #15803d; }
+    button.sm { padding: 5px 10px; font-size: 0.85rem; }
+    .note { font-size: 0.82rem; color: var(--muted); margin: 6px 0 0; }
+    .history-list { max-height: 220px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; background: #fafafa; font-size: 0.85rem; }
+    .history-item { padding: 6px 4px; border-bottom: 1px solid #eee; }
+    .history-item:last-child { border-bottom: none; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: #e0f2fe; color: #0369a1; margin: 2px; }
+  </style>
+</head>
+<body>
+
+  <!-- Header & Excel Export -->
+  <div class="card">
+    <div class="row">
+      <h1>🕌 Namaz & Roja Record</h1>
+      <button class="excel" onclick="exportExcel()">📊 Export Excel (.xls)</button>
+    </div>
+    <p class="note">Opens directly in any mobile or desktop browser—no login required. Saves automatically on your device.</p>
+  </div>
+
+  <!-- 1. DOB & Obligation Start Date -->
+  <div class="card">
+    <h2>📅 Date of Birth & Obligation Start</h2>
+    <div class="grid-2">
+      <div>
+        <label class="stat-label" style="display:block; margin-bottom:4px;">Date of Birth</label>
+        <input type="date" id="dobInput" style="width:100%;" />
+      </div>
+      <div>
+        <label class="stat-label" style="display:block; margin-bottom:4px;">Obligation Age (Bulugh)</label>
+        <input type="number" id="ageInput" min="7" max="20" value="12" style="width:100%;" />
+      </div>
+    </div>
+    <p class="note" id="startInfo">Enter your Date of Birth to calculate your total obligatory days and Kaja history.</p>
+  </div>
+
+  <!-- 2. All-Time Summary Dashboard -->
+  <div class="card">
+    <h2>📊 All-Time Namaz & Roja Summary</h2>
+    <div class="grid-3">
+      <div class="stat-box"><span class="stat-num" id="statCompleted">0</span><span class="stat-label">Namaz Completed</span></div>
+      <div class="stat-box"><span class="stat-num danger" id="statKaja">0</span><span class="stat-label">Namaz Kaja Due</span></div>
+      <div class="stat-box"><span class="stat-num" id="statDue">0</span><span class="stat-label">Total Due (6/day)</span></div>
+    </div>
+    <div class="grid-3" style="margin-top:8px;">
+      <div class="stat-box"><span class="stat-num" style="font-size:1.05rem;" id="statJamaah">0</span><span class="stat-label">In Jama'ah</span></div>
+      <div class="stat-box"><span class="stat-num" style="font-size:1.05rem;" id="statOnTime">0</span><span class="stat-label">On Time (Ada)</span></div>
+      <div class="stat-box"><span class="stat-num" style="font-size:1.05rem;" id="statKajaPaid">0</span><span class="stat-label">Kaja Paid Off</span></div>
+    </div>
+    <div class="grid-3" style="margin-top:8px;">
+      <div class="stat-box"><span class="stat-num" style="font-size:1.05rem;" id="statForojRoja">0</span><span class="stat-label">Foroj Roja Kept</span></div>
+      <div class="stat-box"><span class="stat-num danger" style="font-size:1.05rem;" id="statRojaKaja">0</span><span class="stat-label">Foroj Roja Kaja</span></div>
+      <div class="stat-box"><span class="stat-num" style="font-size:1.05rem;" id="statNofolRoja">0</span><span class="stat-label">Nofol Roja Kept</span></div>
+    </div>
+  </div>
+
+  <!-- 3. Daily Log Picker -->
+  <div class="card row">
+    <h2>🗓️ Daily Log Date</h2>
+    <input type="date" id="datePicker" />
+  </div>
+
+  <!-- 4. 5 Fard + Witr Wajib -->
+  <div class="card">
+    <h2>🤲 5 Fard & Witr (Wajib) Prayers</h2>
+    <div id="obligatoryList"></div>
+  </div>
+
+  <!-- 5. Roja & Tarabi -->
+  <div class="card">
+    <h2>🌙 Roja (Fasting) & Tarabi</h2>
+    <div class="prayer-row">
+      <strong>Foroj Roja (Ramadan / Kaja)</strong>
+      <select id="forojRojaSelect" onchange="updateRoja('foroj', this.value)">
+        <option value="none">Not Ramadan / None</option>
+        <option value="kept">Kept Foroj Roja</option>
+        <option value="missed">Missed Foroj Roja (Adds Kaja)</option>
+        <option value="kaja_paid">Made Up Past Kaja Roja</option>
+      </select>
+    </div>
+    <div class="prayer-row">
+      <strong>Nofol Roja (Voluntary Fast)</strong>
+      <select id="nofolRojaSelect" onchange="updateRoja('nofol', this.value)">
+        <option value="none">None</option>
+        <option value="General Nofol">General Nofol Roja</option>
+        <option value="Mon/Thu Sunnah">Monday / Thursday Sunnah</option>
+        <option value="Ayyam al-Beed (13/14/15)">Ayyam al-Beed (13/14/15)</option>
+        <option value="6 Days of Shawwal">6 Days of Shawwal</option>
+        <option value="Ashura (9/10 Muharram)">Ashura (9/10 Muharram)</option>
+        <option value="Day of Arafah">Day of Arafah</option>
+      </select>
+    </div>
+    <div class="prayer-row">
+      <strong>Tarabi Namaz (Sunnah Mu'akkadah)</strong>
+      <select id="tarabiSelect" onchange="updateTarabi(this.value)">
+        <option value="none">Not Prayed / Not Ramadan</option>
+        <option value="jamaah">Completed in Jama'ah</option>
+        <option value="alone">Completed Alone</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 6. Nofol & Sunnah Namaz by Date -->
+  <div class="card">
+    <h2>✨ Nofol & Sunnah Namaz (For Selected Date)</h2>
+    <div class="grid-2" id="nofolNamazList"></div>
+  </div>
+
+  <!-- 7. Yearly Eid Namaz (Wajib) -->
+  <div class="card">
+    <h2>🕌 Yearly Eid Namaz (Wajib — No Individual Kaja)</h2>
+    <div class="row" style="margin-bottom:10px;">
+      <span>Selected Year: <strong id="eidYearLabel"></strong></span>
+      <div style="display:flex; gap:12px;">
+        <label style="cursor:pointer;"><input type="checkbox" id="eidFitrCheck" onchange="toggleEid('fitr', this.checked)" /> Eid-ul-Fitr</label>
+        <label style="cursor:pointer;"><input type="checkbox" id="eidAdhaCheck" onchange="toggleEid('adha', this.checked)" /> Eid-ul-Adha</label>
+      </div>
+    </div>
+    <p class="note">Note: Eid Namaz is Wajib in congregation; if missed, there is no individual Kaja afterward.</p>
+  </div>
+
+  <!-- 8. Kaja Breakdown & Bulk Payoff -->
+  <div class="card">
+    <h2>⏳ Kaja Breakdown & Bulk Payoff</h2>
+    <p class="note" style="margin:0 0 10px;">Includes unlogged days since your start date minus Kaja prayers/fasts paid off.</p>
+    <div class="grid-2" id="kajaBreakdownList"></div>
+  </div>
+
+  <!-- 9. Date-Wise Nofol Namaz & Nofol Roja History -->
+  <div class="card">
+    <h2>📜 Date-Wise Nofol Namaz & Nofol Roja History</h2>
+    <div class="history-list" id="nofolHistoryList"></div>
+  </div>
+
+  <!-- 10. JSON Backup & Restore -->
+  <div class="card row">
+    <button class="sec" onclick="exportJSON()">⬇️ Backup JSON</button>
+    <label class="btn sec" style="cursor:pointer;">
+      ⬆️ Restore JSON <input type="file" accept=".json" style="display:none;" onchange="importJSON(event)" />
+    </label>
+  </div>
+
+<script>
+  const OBLIGATORY = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha', 'Witr (Wajib)'];
+  const NOFOL_NAMAZ = ['Tahajjud', 'Ishraq / Duha', 'Awwabin', 'Sunnah Mu\'akkadah', 'Salatul Tasbih', 'Shab-e-Barat / Qadr Nofol'];
+  const STATUSES = [
+    { val: 'unlogged', label: 'Not Logged (Counts as Kaja)', cls: 'st-unlogged' },
+    { val: 'ontime', label: 'On Time (Ada)', cls: 'st-ontime' },
+    { val: 'jamaah', label: 'In Jama\'ah', cls: 'st-jamaah' },
+    { val: 'qaza', label: 'Made Up (Kaja Paid)', cls: 'st-qaza' },
+    { val: 'missed', label: 'Missed (Kaja)', cls: 'st-missed' }
+  ];
+
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  let store = {
+    dob: '',
+    obligationAge: 12,
+    days: {},
+    eids: {},
+    manualKajaPaid: { Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0, 'Witr (Wajib)': 0 },
+    manualRojaKajaPaid: 0
+  };
+
+  try {
+    const saved = localStorage.getItem('namaz_tracker_nologin_v1');
+    if (saved) store = Object.assign(store, JSON.parse(saved));
+  } catch (e) {}
+
+  const dobInput = document.getElementById('dobInput');
+  const ageInput = document.getElementById('ageInput');
+  const dateInput = document.getElementById('datePicker');
+
+  dobInput.value = store.dob || '';
+  ageInput.value = store.obligationAge || 12;
+  dateInput.value = todayStr;
+  dateInput.max = todayStr;
+
+  function save() {
+    try { localStorage.setItem('namaz_tracker_nologin_v1', JSON.stringify(store)); } catch (e) {}
+    render();
+  }
+
+  function getStartDate() {
+    if (!store.dob) return null;
+    const d = new Date(store.dob + 'T00:00:00');
+    d.setFullYear(d.getFullYear() + parseInt(store.obligationAge || 12, 10));
+    return d;
+  }
+
+  function getDay(date) {
+    if (!store.days[date]) {
+      store.days[date] = {
+        prayers: { Fajr: 'unlogged', Dhuhr: 'unlogged', Asr: 'unlogged', Maghrib: 'unlogged', Isha: 'unlogged', 'Witr (Wajib)': 'unlogged' },
+        nofolNamaz: {},
+        forojRoja: 'none',
+        nofolRoja: 'none',
+        tarabi: 'none'
+      };
+    }
+    if (!store.days[date].prayers['Witr (Wajib)']) store.days[date].prayers['Witr (Wajib)'] = 'unlogged';
+    return store.days[date];
+  }
+
+  function updatePrayer(p, val) { getDay(dateInput.value).prayers[p] = val; save(); }
+  function toggleNofolNamaz(n) { const d = getDay(dateInput.value); d.nofolNamaz[n] = !d.nofolNamaz[n]; save(); }
+  function updateRoja(type, val) {
+    const d = getDay(dateInput.value);
+    if (type === 'foroj') d.forojRoja = val;
+    else d.nofolRoja = val;
+    save();
+  }
+  function updateTarabi(val) { getDay(dateInput.value).tarabi = val; save(); }
+  function toggleEid(type, checked) {
+    const yr = dateInput.value.slice(0, 4);
+    if (!store.eids[yr]) store.eids[yr] = { fitr: false, adha: false };
+    store.eids[yr][type] = checked;
+    save();
+  }
+  function adjustBulkPrayer(p, delta) {
+    store.manualKajaPaid[p] = Math.max(0, (store.manualKajaPaid[p] || 0) + delta);
+    save();
+  }
+  function adjustBulkRoja(delta) {
+    store.manualRojaKajaPaid = Math.max(0, (store.manualRojaKajaPaid || 0) + delta);
+    save();
+  }
+
+  function computeStats() {
+    const startDate = getStartDate();
+    const today = new Date(todayStr + 'T00:00:00');
+    let totalDays = 0;
+    if (startDate && startDate <= today) {
+      totalDays = Math.floor((today - startDate) / 86400000) + 1;
+    }
+
+    let onTime = 0, jamaah = 0, kajaPaidDaily = 0;
+    let forojKept = 0, forojMissed = 0, forojKajaPaidDaily = 0, nofolRojaCount = 0;
+    const perPrayerDone = { Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0, 'Witr (Wajib)': 0 };
+
+    Object.entries(store.days).forEach(([dStr, d]) => {
+      const dt = new Date(dStr + 'T00:00:00');
+      if (dt > today) return;
+
+      if (d.forojRoja === 'kept') forojKept++;
+      else if (d.forojRoja === 'missed') forojMissed++;
+      else if (d.forojRoja === 'kaja_paid') forojKajaPaidDaily++;
+      if (d.nofolRoja && d.nofolRoja !== 'none') nofolRojaCount++;
+
+      if (startDate && dt < startDate) return;
+      OBLIGATORY.forEach(p => {
+        const st = d.prayers[p];
+        if (st === 'ontime') { onTime++; perPrayerDone[p]++; }
+        else if (st === 'jamaah') { jamaah++; perPrayerDone[p]++; }
+        else if (st === 'qaza') { kajaPaidDaily++; perPrayerDone[p]++; }
+      });
+    });
+
+    const bulkPrayerTotal = OBLIGATORY.reduce((s, p) => s + (store.manualKajaPaid[p] || 0), 0);
+    const totalCompleted = onTime + jamaah + kajaPaidDaily + bulkPrayerTotal;
+    const totalDue = totalDays * 6;
+    const totalKaja = Math.max(0, totalDue - totalCompleted);
+
+    const kajaByPrayer = {};
+    OBLIGATORY.forEach(p => {
+      kajaByPrayer[p] = Math.max(0, totalDays - (perPrayerDone[p] + (store.manualKajaPaid[p] || 0)));
+    });
+
+    const rojaKajaDue = Math.max(0, forojMissed - forojKajaPaidDaily - (store.manualRojaKajaPaid || 0));
+
+    return {
+      startDate, totalDays, totalDue, totalCompleted, totalKaja,
+      onTime, jamaah, kajaPaidTotal: kajaPaidDaily + bulkPrayerTotal,
+      kajaByPrayer, forojKept, rojaKajaDue, nofolRojaCount
+    };
+  }
+
+  function render() {
+    const st = computeStats();
+    if (st.startDate) {
+      const sStr = st.startDate.toISOString().split('T')[0];
+      dateInput.min = sStr;
+      if (dateInput.value < sStr) dateInput.value = sStr;
+      document.getElementById('startInfo').innerHTML = `Obligatory prayers started on <strong>${sStr}</strong> (${st.totalDays.toLocaleString()} days until today).`;
+    } else {
+      dateInput.removeAttribute('min');
+      document.getElementById('startInfo').textContent = 'Enter your Date of Birth above to calculate your total obligatory days and Kaja history.';
+    }
+
+    document.getElementById('statCompleted').textContent = st.totalCompleted.toLocaleString();
+    document.getElementById('statKaja').textContent = st.totalKaja.toLocaleString();
+    document.getElementById('statDue').textContent = st.totalDue.toLocaleString();
+    document.getElementById('statJamaah').textContent = st.jamaah.toLocaleString();
+    document.getElementById('statOnTime').textContent = st.onTime.toLocaleString();
+    document.getElementById('statKajaPaid').textContent = st.kajaPaidTotal.toLocaleString();
+    document.getElementById('statForojRoja').textContent = st.forojKept.toLocaleString();
+    document.getElementById('statRojaKaja').textContent = st.rojaKajaDue.toLocaleString();
+    document.getElementById('statNofolRoja').textContent = st.nofolRojaCount.toLocaleString();
+
+    const day = getDay(dateInput.value);
+    document.getElementById('obligatoryList').innerHTML = OBLIGATORY.map(p => {
+      const cur = day.prayers[p] || 'unlogged';
+      const cls = STATUSES.find(x => x.val === cur).cls;
+      return `<div class="prayer-row">
+        <strong>${p}</strong>
+        <select class="${cls}" onchange="updatePrayer('${p}', this.value)">
+          ${STATUSES.map(x => `<option value="${x.val}" ${x.val === cur ? 'selected' : ''}>${x.label}</option>`).join('')}
+        </select>
+      </div>`;
+    }).join('');
+
+    document.getElementById('forojRojaSelect').value = day.forojRoja || 'none';
+    document.getElementById('nofolRojaSelect').value = day.nofolRoja || 'none';
+    document.getElementById('tarabiSelect').value = day.tarabi || 'none';
+
+    document.getElementById('nofolNamazList').innerHTML = NOFOL_NAMAZ.map(n => `
+      <label class="item-box" style="cursor:pointer;">
+        <span>${n}</span>
+        <input type="checkbox" ${day.nofolNamaz[n] ? 'checked' : ''} onchange="toggleNofolNamaz('${n}')" />
+      </label>
+    `).join('');
+
+    const yr = dateInput.value.slice(0, 4);
+    document.getElementById('eidYearLabel').textContent = yr;
+    const eidObj = store.eids[yr] || { fitr: false, adha: false };
+    document.getElementById('eidFitrCheck').checked = !!eidObj.fitr;
+    document.getElementById('eidAdhaCheck').checked = !!eidObj.adha;
+
+    document.getElementById('kajaBreakdownList').innerHTML = OBLIGATORY.map(p => `
+      <div class="item-box">
+        <div>
+          <strong>${p}:</strong> <span style="color:#b91c1c; font-weight:700;">${st.kajaByPrayer[p].toLocaleString()}</span>
+          <div style="font-size:0.75rem; color:var(--muted);">Bulk paid: ${store.manualKajaPaid[p] || 0}</div>
+        </div>
+        <div>
+          <button class="sec sm" onclick="adjustBulkPrayer('${p}', -1)">-</button>
+          <button class="sm" onclick="adjustBulkPrayer('${p}', 1)">+1 Paid</button>
+        </div>
+      </div>
+    `).join('') + `
+      <div class="item-box">
+        <div>
+          <strong>Foroj Roja Kaja:</strong> <span style="color:#b91c1c; font-weight:700;">${st.rojaKajaDue}</span>
+          <div style="font-size:0.75rem; color:var(--muted);">Bulk paid: ${store.manualRojaKajaPaid || 0}</div>
+        </div>
+        <div>
+          <button class="sec sm" onclick="adjustBulkRoja(-1)">-</button>
+          <button class="sm" onclick="adjustBulkRoja(1)">+1 Paid</button>
+        </div>
+      </div>
+    `;
+
+    const nofolEntries = Object.entries(store.days)
+      .filter(([_, d]) => (d.nofolRoja && d.nofolRoja !== 'none') || Object.values(d.nofolNamaz || {}).some(Boolean))
+      .sort((a, b) => b[0].localeCompare(a[0]));
+
+    document.getElementById('nofolHistoryList').innerHTML = nofolEntries.length
+      ? nofolEntries.map(([dStr, d]) => {
+          const badges = [];
+          if (d.nofolRoja && d.nofolRoja !== 'none') badges.push(`<span class="badge" style="background:#f3e8ff;color:#6b21a8;">🌙 ${d.nofolRoja}</span>`);
+          Object.entries(d.nofolNamaz || {}).forEach(([k, v]) => { if (v) badges.push(`<span class="badge">✨ ${k}</span>`); });
+          return `<div class="history-item"><strong>${dStr}:</strong> ${badges.join(' ')}</div>`;
+        }).join('')
+      : '<span style="color:var(--muted);">No Nofol Namaz or Nofol Roja logged yet.</span>';
+  }
+
+  function exportJSON() {
+    const blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `namaz-roja-backup-${todayStr}.json`;
+    a.click();
+  }
+
+  function importJSON(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        store = Object.assign(store, JSON.parse(ev.target.result));
+        dobInput.value = store.dob || '';
+        ageInput.value = store.obligationAge || 12;
+        save();
+      } catch (err) { alert('Invalid backup JSON file.'); }
+    };
+    reader.readAsText(file);
+  }
+
+  // Self-contained SpreadsheetML (.xls) Multi-Sheet Color-Coded Workbook Generator (works 100% offline)
+  function escXml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function exportExcel() {
+    const st = computeStats();
+    const startYear = store.dob ? parseInt(store.dob.slice(0, 4), 10) : parseInt(todayStr.slice(0, 4), 10);
+    const endYear = parseInt(todayStr.slice(0, 4), 10);
+    const startDate = getStartDate();
+    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+    let xml = `<?xml version="1.0"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:o="urn:schemas-microsoft-com:office:office"
+ xmlns:x="urn:schemas-microsoft-com:office:excel"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Styles>
+  <Style ss:ID="Default" ss:Name="Normal"><Font ss:FontName="Calibri" ss:Size="10"/></Style>
+  <Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF" ss:Size="11"/><Interior ss:Color="#0F766E" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="MonthBanner"><Font ss:Bold="1" ss:Color="#0F766E"/><Interior ss:Color="#CCFBF1" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="Jamaah"><Interior ss:Color="#DBEAFE" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="OnTime"><Interior ss:Color="#DCFCE7" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="KajaPaid"><Interior ss:Color="#FEF3C7" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="Missed"><Interior ss:Color="#FEE2E2" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="Unlogged"><Interior ss:Color="#F3F4F6" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="Pre"><Interior ss:Color="#E5E7EB" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="Nofol"><Interior ss:Color="#F3E8FF" ss:Pattern="Solid"/></Style>
+  <Style ss:ID="Bold"><Font ss:Bold="1"/></Style>
+ </Styles>`;
+
+    // Summary Sheet
+    xml += `<Worksheet ss:Name="Summary"><Table>`;
+    const sumData = [
+      ['Namaz & Roja All-Time Summary'],
+      ['Date of Birth', store.dob || 'Not Set', 'Obligation Age', store.obligationAge],
+      ['Total Obligatory Namaz Due', st.totalDue, 'Total Completed', st.totalCompleted],
+      ['Total Kaja Due', st.totalKaja, 'In Jama\'ah', st.jamaah],
+      ['On Time (Ada)', st.onTime, 'Kaja Paid Off', st.kajaPaidTotal],
+      ['Foroj Roja Kept', st.forojKept, 'Foroj Roja Kaja Due', st.rojaKajaDue],
+      ['Nofol Roja Kept', st.nofolRojaCount]
+    ];
+    sumData.forEach((r, idx) => {
+      xml += `<Row>` + r.map(c => `<Cell${idx === 0 ? ' ss:StyleID="Header"' : ''}><Data ss:Type="${typeof c === 'number' ? 'Number' : 'String'}">${escXml(c)}</Data></Cell>`).join('') + `</Row>`;
+    });
+    xml += `</Table></Worksheet>`;
+
+    // Yearly Sheets
+    for (let y = startYear; y <= endYear; y++) {
+      xml += `<Worksheet ss:Name="${y}"><Table>`;
+      const headers = ['Date', 'Month', 'Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha', 'Witr (Wajib)', 'Foroj Roja', 'Tarabi', 'Nofol Roja', 'Nofol Namaz'];
+      xml += `<Row>` + headers.map(h => `<Cell ss:StyleID="Header"><Data ss:Type="String">${escXml(h)}</Data></Cell>`).join('') + `</Row>`;
+
+      let yDue = 0, yDone = 0, yJamaah = 0, yOnTime = 0, yKajaPaid = 0, yForojRoja = 0, yNofolRoja = 0;
+
+      for (let m = 0; m < 12; m++) {
+        const daysInMonth = new Date(y, m + 1, 0).getDate();
+        xml += `<Row><Cell ss:StyleID="MonthBanner"><Data ss:Type="String">--- ${months[m]} ${y} ---</Data></Cell>` + `<Cell ss:StyleID="MonthBanner"/>`.repeat(11) + `</Row>`;
+
+        for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+          const dStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+          const dt = new Date(dStr + 'T00:00:00');
+          const isPre = startDate && dt < startDate;
+          const isFuture = dStr > todayStr;
+          const d = store.days[dStr] || {};
+
+          let rowCells = `<Cell><Data ss:Type="String">${dStr}</Data></Cell><Cell><Data ss:Type="String">${months[m]}</Data></Cell>`;
+
+          OBLIGATORY.forEach(p => {
+            if (isPre) { rowCells += `<Cell ss:StyleID="Pre"><Data ss:Type="String">Pre-Bulugh</Data></Cell>`; return; }
+            if (isFuture) { rowCells += `<Cell><Data ss:Type="String">-</Data></Cell>`; return; }
+            yDue++;
+            const val = (d.prayers && d.prayers[p]) || 'unlogged';
+            if (val === 'jamaah') { yDone++; yJamaah++; rowCells += `<Cell ss:StyleID="Jamaah"><Data ss:Type="String">Jama'ah</Data></Cell>`; }
+            else if (val === 'ontime') { yDone++; yOnTime++; rowCells += `<Cell ss:StyleID="OnTime"><Data ss:Type="String">On Time</Data></Cell>`; }
+            else if (val === 'qaza') { yDone++; yKajaPaid++; rowCells += `<Cell ss:StyleID="KajaPaid"><Data ss:Type="String">Kaja Paid</Data></Cell>`; }
+            else if (val === 'missed') { rowCells += `<Cell ss:StyleID="Missed"><Data ss:Type="String">Missed (Kaja)</Data></Cell>`; }
+            else { rowCells += `<Cell ss:StyleID="Unlogged"><Data ss:Type="String">Unlogged (Kaja)</Data></Cell>`; }
+          });
+
+          if (d.forojRoja === 'kept') { yForojRoja++; rowCells += `<Cell ss:StyleID="OnTime"><Data ss:Type="String">Kept</Data></Cell>`; }
+          else if (d.forojRoja === 'missed') { rowCells += `<Cell ss:StyleID="Missed"><Data ss:Type="String">Missed</Data></Cell>`; }
+          else if (d.forojRoja === 'kaja_paid') { rowCells += `<Cell ss:StyleID="KajaPaid"><Data ss:Type="String">Kaja Paid</Data></Cell>`; }
+          else { rowCells += `<Cell><Data ss:Type="String">-</Data></Cell>`; }
+
+          const tarabiTxt = d.tarabi === 'jamaah' ? 'Jama\'ah' : d.tarabi === 'alone' ? 'Alone' : '-';
+          rowCells += `<Cell${tarabiTxt !== '-' ? ' ss:StyleID="OnTime"' : ''}><Data ss:Type="String">${escXml(tarabiTxt)}</Data></Cell>`;
+
+          const hasNRoja = d.nofolRoja && d.nofolRoja !== 'none';
+          if (hasNRoja) yNofolRoja++;
+          rowCells += `<Cell${hasNRoja ? ' ss:StyleID="Nofol"' : ''}><Data ss:Type="String">${escXml(hasNRoja ? d.nofolRoja : '-')}</Data></Cell>`;
+
+          const nNamazTxt = Object.entries(d.nofolNamaz || {}).filter(([_, v]) => v).map(([k]) => k).join(', ') || '-';
+          rowCells += `<Cell${nNamazTxt !== '-' ? ' ss:StyleID="Nofol"' : ''}><Data ss:Type="String">${escXml(nNamazTxt)}</Data></Cell>`;
+
+          xml += `<Row>${rowCells}</Row>`;
+        }
+      }
+
+      const eidYr = store.eids[String(y)] || {};
+      xml += `<Row/><Row><Cell ss:StyleID="Header"><Data ss:Type="String">YEAR ${y} SUMMARY TOTALS</Data></Cell></Row>`;
+      const yTotals = [
+        ['Obligatory Due', yDue, 'Total Completed', yDone, 'Completion %', yDue ? Math.round((yDone / yDue) * 100) + '%' : '0%'],
+        ['In Jama\'ah', yJamaah, 'On Time (Ada)', yOnTime, 'Kaja Paid Off', yKajaPaid],
+        ['Foroj Roja Kept', yForojRoja, 'Nofol Roja Kept', yNofolRoja, 'Eid Namaz', `Fitr: ${eidYr.fitr ? 'Yes' : 'No'} | Adha: ${eidYr.adha ? 'Yes' : 'No'}`]
+      ];
+      yTotals.forEach(r => {
+        xml += `<Row>` + r.map(c => `<Cell ss:StyleID="Bold"><Data ss:Type="${typeof c === 'number' ? 'Number' : 'String'}">${escXml(c)}</Data></Cell>`).join('') + `</Row>`;
+      });
+
+      xml += `</Table></Worksheet>`;
+    }
+
+    xml += `</Workbook>`;
+    const blob = new Blob([xml], { type: 'application/vnd.ms-excel' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Namaz_Roja_Record_${startYear}_to_${endYear}.xls`;
+    a.click();
+  }
+
+  dobInput.addEventListener('change', () => { store.dob = dobInput.value; save(); });
+  ageInput.addEventListener('change', () => { store.obligationAge = ageInput.value; save(); });
+  dateInput.addEventListener('change', render);
+
+  render();
+</script>
+</body>
+</html>
